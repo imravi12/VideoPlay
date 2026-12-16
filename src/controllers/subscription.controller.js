@@ -19,29 +19,32 @@ const subscribeToChannel = asyncHandler(async (req, res) => {
     throw new ApiError(400, "You cannot subscribe to your own channel");
   }
 
-  const channel = await User.findById(channelId).select("_id");
+  const channelExists = await User.exists({ _id: channelId });
 
-  if (!channel) {
+  if (!channelExists) {
     throw new ApiError(404, "Channel not found");
   }
 
-  const existingSubscription = await Subscription.findOne({
-    subscriber: subscriberId,
-    channel: channelId,
-  });
+  try {
+    const subscription = await Subscription.create({
+      subscriber: subscriberId,
+      channel: channelId,
+    });
 
-  if (existingSubscription) {
-    throw new ApiError(409, "Already subscribed to this channel");
+    return res.status(201).json(
+      new ApiResponse(
+        201,
+        subscription,
+        "Channel subscribed successfully"
+      )
+    );
+  } catch (error) {
+    if (error.code === 11000) {
+      throw new ApiError(409, "Already subscribed to this channel");
+    }
+
+    throw error;
   }
-
-  const subscription = await Subscription.create({
-    subscriber: subscriberId,
-    channel: channelId,
-  });
-
-  return res.status(201).json(
-    new ApiResponse(201, subscription, "Channel subscribed successfully")
-  );
 });
 
 // Unsubscribe from a channel
@@ -74,14 +77,17 @@ const getChannelSubscribers = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Invalid channel ID");
   }
 
-  const channel = await User.findById(channelId).select("_id");
+  const channelExists = await User.exists({ _id: channelId });
 
-  if (!channel) {
+  if (!channelExists) {
     throw new ApiError(404, "Channel not found");
   }
 
   const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-  const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
+  const limit = Math.min(
+    50,
+    Math.max(1, parseInt(req.query.limit, 10) || 10)
+  );
 
   const [subscriptions, totalSubscribers] = await Promise.all([
     Subscription.find({ channel: channelId })
@@ -89,6 +95,7 @@ const getChannelSubscribers = asyncHandler(async (req, res) => {
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit),
+
     Subscription.countDocuments({ channel: channelId }),
   ]);
 
@@ -115,14 +122,17 @@ const getSubscribedChannels = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Invalid user ID");
   }
 
-  const user = await User.findById(subscriberId).select("_id");
+  const userExists = await User.exists({ _id: subscriberId });
 
-  if (!user) {
+  if (!userExists) {
     throw new ApiError(404, "User not found");
   }
 
   const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-  const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
+  const limit = Math.min(
+    50,
+    Math.max(1, parseInt(req.query.limit, 10) || 10)
+  );
 
   const [subscriptions, totalSubscriptions] = await Promise.all([
     Subscription.find({ subscriber: subscriberId })
@@ -130,6 +140,7 @@ const getSubscribedChannels = asyncHandler(async (req, res) => {
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit),
+
     Subscription.countDocuments({ subscriber: subscriberId }),
   ]);
 
@@ -148,7 +159,7 @@ const getSubscribedChannels = asyncHandler(async (req, res) => {
   );
 });
 
-// Check whether the logged-in user is subscribed to a channel
+// Check subscription status
 const getSubscriptionStatus = asyncHandler(async (req, res) => {
   const { channelId } = req.params;
 
@@ -156,17 +167,18 @@ const getSubscriptionStatus = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Invalid channel ID");
   }
 
-  const channel = await User.findById(channelId).select("_id");
+  const channelExists = await User.exists({ _id: channelId });
 
-  if (!channel) {
+  if (!channelExists) {
     throw new ApiError(404, "Channel not found");
   }
 
-  const [isSubscribed, totalSubscribers] = await Promise.all([
+  const [subscription, totalSubscribers] = await Promise.all([
     Subscription.exists({
       subscriber: req.user._id,
       channel: channelId,
     }),
+
     Subscription.countDocuments({ channel: channelId }),
   ]);
 
@@ -175,7 +187,7 @@ const getSubscriptionStatus = asyncHandler(async (req, res) => {
       200,
       {
         channelId,
-        isSubscribed: Boolean(isSubscribed),
+        isSubscribed: Boolean(subscription),
         totalSubscribers,
       },
       "Subscription status fetched successfully"

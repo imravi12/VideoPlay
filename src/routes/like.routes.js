@@ -12,9 +12,8 @@ const router = Router();
 
 // Like and unlike
 router.route("/videos/:videoId")
-  .post(verifyJWT, likeVideo)
-  .delete(verifyJWT, unlikeVideo);
-
+  .post(verifyJWT, likeVideo);
+  
 // Get users who liked a video
 router.route("/videos/:videoId/users")
   .get(getLikedUsers);

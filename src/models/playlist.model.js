@@ -1,28 +1,36 @@
-import mongoose, {Schema} from "mongoose";
 
-const playlistSchema = new Schema({
-        name: {
-            type: String,
-            required: true
-        },
-        description: {
-            type: String,
-            required: true
-        },
-        videos: [
-            {
-                type: Schema.Types.ObjectId,
-                ref: "Video"
-            }
-        ],
-        owner: {
-            type: Schema.Types.ObjectId,
-            ref: "User"
-        }
+import mongoose, { Schema } from "mongoose";
+
+const playlistSchema = new Schema(
+  {
+    name: {
+      type: String,
+      required: true,
+      trim: true,
     },
-    {
-        timestamps: true
-    }
-)
+    description: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    videos: [
+      {
+        type: Schema.Types.ObjectId,
+        ref: "Video",
+      },
+    ],
+    owner: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
 
-export const Playlist = mongoose.model("Playlist", playlistSchema)
+// Improve fetching playlists belonging to a user
+playlistSchema.index({ owner: 1, createdAt: -1 });
+
+export const Playlist = mongoose.model("Playlist", playlistSchema);
