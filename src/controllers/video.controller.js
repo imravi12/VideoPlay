@@ -10,14 +10,14 @@ import {
   deleteFromCloudinary,
 } from "../utiles/cloudinary.js";
 
-// Helper: validate video ID
+// Validate MongoDB video ID
 const validateVideoId = (videoId) => {
   if (!mongoose.isValidObjectId(videoId)) {
     throw new ApiError(400, "Invalid video ID");
   }
 };
 
-// Helper: find video and verify ownership
+// Find video and verify ownership
 const getOwnedVideo = async (videoId, userId) => {
   validateVideoId(videoId);
 
@@ -34,12 +34,32 @@ const getOwnedVideo = async (videoId, userId) => {
   return video;
 };
 
+// Safely clean up Cloudinary assets without hiding the original error
+const safeCloudinaryDelete = async (fileUrl, resourceType) => {
+  if (!fileUrl) {
+    return "not_required";
+  }
+
+  try {
+    const result = await deleteFromCloudinary(fileUrl, resourceType);
+    return result?.result || "cleanup_failed";
+  } catch (error) {
+    console.error("Cloudinary cleanup failed:", error.message);
+    return "cleanup_failed";
+  }
+};
+
 // Upload video
 const uploadVideo = asyncHandler(async (req, res) => {
-  const { title, description } = req.body;
+  const { title, description } = req.body || {};
 
-  if (!title?.trim() || !description?.trim()) {
-    throw new ApiError(400, "Video title and description are required");
+  if (
+    typeof title !== "string" ||
+    !title.trim() ||
+    typeof description !== "string" ||
+    !description.trim()
+  ) {
+    throw new ApiError(400, "Valid video title and description are required");
   }
 
   const videoLocalPath = req.files?.videoFile?.[0]?.path;
@@ -49,27 +69,49 @@ const uploadVideo = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Video file and thumbnail are required");
   }
 
-  const uploadedVideo = await uploadOnCloudinary(videoLocalPath);
+  let uploadedVideo;
+  let uploadedThumbnail;
 
-  if (!uploadedVideo?.secure_url) {
-    throw new ApiError(500, "Video upload to Cloudinary failed");
+  try {
+    uploadedVideo = await uploadOnCloudinary(videoLocalPath);
+
+    if (!uploadedVideo?.secure_url) {
+      throw new ApiError(500, "Video upload to Cloudinary failed");
+    }
+
+    uploadedThumbnail = await uploadOnCloudinary(thumbnailLocalPath);
+
+    if (!uploadedThumbnail?.secure_url) {
+      throw new ApiError(500, "Thumbnail upload to Cloudinary failed");
+    }
+  } catch (error) {
+    await Promise.all([
+      safeCloudinaryDelete(uploadedVideo?.secure_url, "video"),
+      safeCloudinaryDelete(uploadedThumbnail?.secure_url, "image"),
+    ]);
+
+    throw error;
   }
 
-  const uploadedThumbnail = await uploadOnCloudinary(thumbnailLocalPath);
+  let video;
 
-  if (!uploadedThumbnail?.secure_url) {
-    await deleteFromCloudinary(uploadedVideo.secure_url, "video");
-    throw new ApiError(500, "Thumbnail upload to Cloudinary failed");
+  try {
+    video = await Video.create({
+      videoFile: uploadedVideo.secure_url,
+      thumbnail: uploadedThumbnail.secure_url,
+      title: title.trim(),
+      description: description.trim(),
+      duration: uploadedVideo.duration || 0,
+      owner: req.user._id,
+    });
+  } catch (error) {
+    await Promise.all([
+      safeCloudinaryDelete(uploadedVideo.secure_url, "video"),
+      safeCloudinaryDelete(uploadedThumbnail.secure_url, "image"),
+    ]);
+
+    throw error;
   }
-
-  const video = await Video.create({
-    videoFile: uploadedVideo.secure_url,
-    thumbnail: uploadedThumbnail.secure_url,
-    title: title.trim(),
-    description: description.trim(),
-    duration: uploadedVideo.duration || 0,
-    owner: req.user._id,
-  });
 
   const createdVideo = await Video.findById(video._id).populate(
     "owner",
@@ -91,22 +133,31 @@ const getAllVideos = asyncHandler(async (req, res) => {
     sortType = "desc",
   } = req.query;
 
-  const pageNumber = Math.max(Number.parseInt(page, 10) || 1, 1);
-  const limitNumber = Math.min(
-    Math.max(Number.parseInt(limit, 10) || 10, 1),
-    50
-  );
+  const parsedPage = Number.parseInt(page, 10);
+  const parsedLimit = Number.parseInt(limit, 10);
+
+  const pageNumber =
+    Number.isSafeInteger(parsedPage) && parsedPage > 0
+      ? Math.min(parsedPage, 1000000)
+      : 1;
+
+  const limitNumber =
+    Number.isSafeInteger(parsedLimit) && parsedLimit > 0
+      ? Math.min(parsedLimit, 50)
+      : 10;
 
   const allowedSortFields = ["createdAt", "views", "duration", "title"];
-  const safeSortBy = allowedSortFields.includes(sortBy)
-    ? sortBy
-    : "createdAt";
+
+  const safeSortBy =
+    typeof sortBy === "string" && allowedSortFields.includes(sortBy)
+      ? sortBy
+      : "createdAt";
 
   const safeSortType = sortType === "asc" ? 1 : -1;
 
   const filter = { isPublished: true };
 
-  if (search.trim()) {
+  if (typeof search === "string" && search.trim()) {
     const escapedSearch = search.trim().replace(
       /[.*+?^${}()|[\]\\]/g,
       "\\$&"
@@ -169,19 +220,35 @@ const getVideoById = asyncHandler(async (req, res) => {
   );
 });
 
-
-
 // Update video details and thumbnail (owner only)
 const updateVideo = asyncHandler(async (req, res) => {
   const { videoId } = req.params;
-  const { title, description } = req.body;
+  const body = req.body || {};
+
+  // Only these body fields can be updated through this endpoint
+  const allowedFields = ["title", "description"];
+  const receivedFields = Object.keys(body);
+
+  const unsupportedFields = receivedFields.filter(
+    (field) => !allowedFields.includes(field)
+  );
+
+  if (unsupportedFields.length > 0) {
+    throw new ApiError(
+      400,
+      `Unsupported update fields: ${unsupportedFields.join(", ")}`
+    );
+  }
 
   const video = await getOwnedVideo(videoId, req.user._id);
+
+  const { title, description } = body;
 
   if (title !== undefined) {
     if (typeof title !== "string" || !title.trim()) {
       throw new ApiError(400, "Video title cannot be empty");
     }
+
     video.title = title.trim();
   }
 
@@ -189,6 +256,7 @@ const updateVideo = asyncHandler(async (req, res) => {
     if (typeof description !== "string" || !description.trim()) {
       throw new ApiError(400, "Video description cannot be empty");
     }
+
     video.description = description.trim();
   }
 
@@ -202,30 +270,37 @@ const updateVideo = asyncHandler(async (req, res) => {
     throw new ApiError(400, "At least one field is required to update");
   }
 
-  let newThumbnailUrl;
+  let uploadedThumbnail;
 
   if (thumbnailLocalPath) {
-    const uploadedThumbnail = await uploadOnCloudinary(thumbnailLocalPath);
+    uploadedThumbnail = await uploadOnCloudinary(thumbnailLocalPath);
 
     if (!uploadedThumbnail?.secure_url) {
       throw new ApiError(500, "Thumbnail upload failed");
     }
-
-    newThumbnailUrl = uploadedThumbnail.secure_url;
   }
 
   const oldThumbnailUrl = video.thumbnail;
 
-  if (newThumbnailUrl) {
-    video.thumbnail = newThumbnailUrl;
+  if (uploadedThumbnail) {
+    video.thumbnail = uploadedThumbnail.secure_url;
   }
 
-  await video.save();
+  try {
+    await video.save();
+  } catch (error) {
+    await safeCloudinaryDelete(
+      uploadedThumbnail?.secure_url,
+      "image"
+    );
 
-  // Delete old thumbnail after successful database update
-  if (newThumbnailUrl && oldThumbnailUrl) {
-    await deleteFromCloudinary(oldThumbnailUrl, "image");
+    throw error;
   }
+
+  // Delete the old thumbnail only after the database update succeeds
+  const thumbnailCleanup = uploadedThumbnail
+    ? await safeCloudinaryDelete(oldThumbnailUrl, "image")
+    : "not_required";
 
   const updatedVideo = await Video.findById(video._id).populate(
     "owner",
@@ -233,7 +308,14 @@ const updateVideo = asyncHandler(async (req, res) => {
   );
 
   return res.status(200).json(
-    new ApiResponse(200, updatedVideo, "Video updated successfully")
+    new ApiResponse(
+      200,
+      {
+        video: updatedVideo,
+        thumbnailCleanup,
+      },
+      "Video updated successfully"
+    )
   );
 });
 
@@ -247,9 +329,9 @@ const deleteVideo = asyncHandler(async (req, res) => {
   await video.deleteOne();
 
   // Clean up Cloudinary assets
-  const [videoDeletion, thumbnailDeletion] = await Promise.all([
-    deleteFromCloudinary(video.videoFile, "video"),
-    deleteFromCloudinary(video.thumbnail, "image"),
+  const [videoCleanup, thumbnailCleanup] = await Promise.all([
+    safeCloudinaryDelete(video.videoFile, "video"),
+    safeCloudinaryDelete(video.thumbnail, "image"),
   ]);
 
   return res.status(200).json(
@@ -258,8 +340,8 @@ const deleteVideo = asyncHandler(async (req, res) => {
       {
         deletedVideoId: videoId,
         cloudinaryCleanup: {
-          video: videoDeletion?.result || "cleanup_failed",
-          thumbnail: thumbnailDeletion?.result || "cleanup_failed",
+          video: videoCleanup,
+          thumbnail: thumbnailCleanup,
         },
       },
       "Video deleted successfully"
