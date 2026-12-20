@@ -1,23 +1,53 @@
 
 import mongoose from "mongoose";
+
 import { asyncHandler } from "../utiles/asyncHandler.js";
 import { ApiError } from "../utiles/ApiError.js";
 import { ApiResponse } from "../utiles/ApiResponse.js";
 import { Comment } from "../models/comment.model.js";
 import { Video } from "../models/video.model.js";
 
+// Validate MongoDB ObjectId
+const validateId = (id, message) => {
+  if (!mongoose.isValidObjectId(id)) {
+    throw new ApiError(400, message);
+  }
+};
+
+// Validate comment text
+const validateCommentText = (comment) => {
+  if (typeof comment !== "string" || !comment.trim()) {
+    throw new ApiError(400, "Comment is required");
+  }
+
+  return comment.trim();
+};
+
+// Safely validate pagination
+const getPagination = (query) => {
+  const parsedPage = Number.parseInt(query.page, 10);
+  const parsedLimit = Number.parseInt(query.limit, 10);
+
+  return {
+    page:
+      Number.isSafeInteger(parsedPage) && parsedPage > 0
+        ? Math.min(parsedPage, 1000000)
+        : 1,
+
+    limit:
+      Number.isSafeInteger(parsedLimit) && parsedLimit > 0
+        ? Math.min(parsedLimit, 50)
+        : 10,
+  };
+};
+
 // Add a comment
 const addComment = asyncHandler(async (req, res) => {
   const { videoId } = req.params;
-  const { comment } = req.body;
 
-  if (!mongoose.isValidObjectId(videoId)) {
-    throw new ApiError(400, "Invalid video ID");
-  }
+  validateId(videoId, "Invalid video ID");
 
-  if (!comment || !comment.trim()) {
-    throw new ApiError(400, "Comment is required");
-  }
+  const commentText = validateCommentText(req.body?.comment);
 
   const video = await Video.findById(videoId);
 
@@ -26,7 +56,7 @@ const addComment = asyncHandler(async (req, res) => {
   }
 
   const newComment = await Comment.create({
-    comment: comment.trim(),
+    comment: commentText,
     video: videoId,
     owner: req.user._id,
   });
@@ -34,18 +64,16 @@ const addComment = asyncHandler(async (req, res) => {
   const createdComment = await Comment.findById(newComment._id)
     .populate("owner", "username fullName avatar");
 
-  return res
-    .status(201)
-    .json(new ApiResponse(201, createdComment, "Comment added successfully"));
+  return res.status(201).json(
+    new ApiResponse(201, createdComment, "Comment added successfully")
+  );
 });
 
 // Get all comments for a video
 const getVideoComments = asyncHandler(async (req, res) => {
   const { videoId } = req.params;
 
-  if (!mongoose.isValidObjectId(videoId)) {
-    throw new ApiError(400, "Invalid video ID");
-  }
+  validateId(videoId, "Invalid video ID");
 
   const video = await Video.findById(videoId);
 
@@ -53,8 +81,7 @@ const getVideoComments = asyncHandler(async (req, res) => {
     throw new ApiError(404, "Video not found");
   }
 
-  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-  const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
+  const { page, limit } = getPagination(req.query);
 
   const aggregate = Comment.aggregate([
     {
@@ -65,6 +92,7 @@ const getVideoComments = asyncHandler(async (req, res) => {
     {
       $sort: {
         createdAt: -1,
+        _id: -1,
       },
     },
     {
@@ -99,23 +127,18 @@ const getVideoComments = asyncHandler(async (req, res) => {
     limit,
   });
 
-  return res
-    .status(200)
-    .json(new ApiResponse(200, comments, "Comments fetched successfully"));
+  return res.status(200).json(
+    new ApiResponse(200, comments, "Comments fetched successfully")
+  );
 });
 
 // Update your own comment
 const updateComment = asyncHandler(async (req, res) => {
   const { commentId } = req.params;
-  const { comment } = req.body;
 
-  if (!mongoose.isValidObjectId(commentId)) {
-    throw new ApiError(400, "Invalid comment ID");
-  }
+  validateId(commentId, "Invalid comment ID");
 
-  if (!comment || !comment.trim()) {
-    throw new ApiError(400, "Comment is required");
-  }
+  const commentText = validateCommentText(req.body?.comment);
 
   const existingComment = await Comment.findById(commentId);
 
@@ -127,24 +150,23 @@ const updateComment = asyncHandler(async (req, res) => {
     throw new ApiError(403, "You are not authorized to update this comment");
   }
 
-  existingComment.comment = comment.trim();
+  existingComment.comment = commentText;
+
   await existingComment.save();
 
   const updatedComment = await Comment.findById(commentId)
     .populate("owner", "username fullName avatar");
 
-  return res
-    .status(200)
-    .json(new ApiResponse(200, updatedComment, "Comment updated successfully"));
+  return res.status(200).json(
+    new ApiResponse(200, updatedComment, "Comment updated successfully")
+  );
 });
 
 // Delete your own comment
 const deleteComment = asyncHandler(async (req, res) => {
   const { commentId } = req.params;
 
-  if (!mongoose.isValidObjectId(commentId)) {
-    throw new ApiError(400, "Invalid comment ID");
-  }
+  validateId(commentId, "Invalid comment ID");
 
   const existingComment = await Comment.findById(commentId);
 
@@ -156,11 +178,18 @@ const deleteComment = asyncHandler(async (req, res) => {
     throw new ApiError(403, "You are not authorized to delete this comment");
   }
 
-  await Comment.findByIdAndDelete(commentId);
+  const deletedComment = await Comment.findOneAndDelete({
+    _id: commentId,
+    owner: req.user._id,
+  });
 
-  return res
-    .status(200)
-    .json(new ApiResponse(200, {}, "Comment deleted successfully"));
+  if (!deletedComment) {
+    throw new ApiError(404, "Comment not found or already deleted");
+  }
+
+  return res.status(200).json(
+    new ApiResponse(200, {}, "Comment deleted successfully")
+  );
 });
 
 export {

@@ -5,13 +5,31 @@ import { Video } from "../models/video.model.js";
 import { Like } from "../models/like.model.js";
 import { Subscription } from "../models/subscription.model.js";
 
+// Safely validate pagination
+const getPagination = (query) => {
+  const parsedPage = Number.parseInt(query.page, 10);
+  const parsedLimit = Number.parseInt(query.limit, 10);
+
+  return {
+    page:
+      Number.isSafeInteger(parsedPage) && parsedPage > 0
+        ? Math.min(parsedPage, 1000000)
+        : 1,
+    limit:
+      Number.isSafeInteger(parsedLimit) && parsedLimit > 0
+        ? Math.min(parsedLimit, 50)
+        : 10,
+  };
+};
+
 // Get channel dashboard statistics
 const getChannelStats = asyncHandler(async (req, res) => {
   const userId = req.user._id;
 
-  const [totalVideos, viewsResult, totalSubscribers, videoIds] =
+  const [totalVideos, viewsResult, totalSubscribers, likesResult] =
     await Promise.all([
       Video.countDocuments({ owner: userId }),
+
       Video.aggregate([
         { $match: { owner: userId } },
         {
@@ -21,41 +39,55 @@ const getChannelStats = asyncHandler(async (req, res) => {
           },
         },
       ]),
+
       Subscription.countDocuments({ channel: userId }),
-      Video.find({ owner: userId }).distinct("_id"),
+
+      Like.aggregate([
+        {
+          $lookup: {
+            from: "videos",
+            localField: "video",
+            foreignField: "_id",
+            as: "videoData",
+          },
+        },
+        { $unwind: "$videoData" },
+        {
+          $match: {
+            "videoData.owner": userId,
+          },
+        },
+        { $count: "totalLikes" },
+      ]),
     ]);
-
-  const totalLikes = await Like.countDocuments({
-    video: { $in: videoIds },
-  });
-
-  const totalViews = viewsResult[0]?.totalViews || 0;
 
   return res.status(200).json(
     new ApiResponse(
       200,
       {
         totalVideos,
-        totalViews,
+        totalViews: viewsResult[0]?.totalViews || 0,
         totalSubscribers,
-        totalLikes,
+        totalLikes: likesResult[0]?.totalLikes || 0,
       },
       "Channel statistics fetched successfully"
     )
   );
 });
 
-// Get videos uploaded by the logged-in user
+// Get videos uploaded by logged-in user
 const getChannelVideos = asyncHandler(async (req, res) => {
-  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-  const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
+  const { page, limit } = getPagination(req.query);
 
   const [videos, totalVideos] = await Promise.all([
     Video.find({ owner: req.user._id })
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
-      .select("title description thumbnail videoFile duration views isPublished createdAt"),
+      .select(
+        "title description thumbnail videoFile duration views isPublished createdAt"
+      ),
+
     Video.countDocuments({ owner: req.user._id }),
   ]);
 

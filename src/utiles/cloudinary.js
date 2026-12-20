@@ -1,6 +1,6 @@
 
 import { v2 as cloudinary } from "cloudinary";
-import fs from "fs";
+import fs from "fs/promises";
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -8,6 +8,20 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
+// Safely remove temporary files
+const removeLocalFile = async (filePath) => {
+  if (!filePath) return;
+
+  try {
+    await fs.unlink(filePath);
+  } catch (error) {
+    if (error.code !== "ENOENT") {
+      console.error("Temporary file cleanup failed:", error.message);
+    }
+  }
+};
+
+// Upload file to Cloudinary
 const uploadOnCloudinary = async (localFilePath) => {
   if (!localFilePath) return null;
 
@@ -16,22 +30,16 @@ const uploadOnCloudinary = async (localFilePath) => {
       resource_type: "auto",
     });
 
-    if (fs.existsSync(localFilePath)) {
-      fs.unlinkSync(localFilePath);
-    }
-
     return response;
   } catch (error) {
-    if (fs.existsSync(localFilePath)) {
-      fs.unlinkSync(localFilePath);
-    }
-
     console.error("Cloudinary upload error:", error.message);
     return null;
+  } finally {
+    await removeLocalFile(localFilePath);
   }
 };
 
-// Extract Cloudinary public ID from its URL
+// Extract Cloudinary public ID from URL
 const getPublicIdFromUrl = (fileUrl) => {
   try {
     const pathname = new URL(fileUrl).pathname;
@@ -41,10 +49,10 @@ const getPublicIdFromUrl = (fileUrl) => {
 
     let publicId = pathname.slice(uploadIndex + 8);
 
-    // Remove the version segment, if present
+    // Remove version segment
     publicId = publicId.replace(/^v\d+\//, "");
 
-    // Remove the file extension
+    // Remove file extension
     publicId = publicId.replace(/\.[^/.]+$/, "");
 
     return decodeURIComponent(publicId);
@@ -54,7 +62,7 @@ const getPublicIdFromUrl = (fileUrl) => {
   }
 };
 
-// Delete an asset from Cloudinary
+// Delete Cloudinary asset
 const deleteFromCloudinary = async (fileUrl, resourceType = "image") => {
   if (!fileUrl) return null;
 
@@ -66,11 +74,10 @@ const deleteFromCloudinary = async (fileUrl, resourceType = "image") => {
   }
 
   try {
-    const result = await cloudinary.uploader.destroy(publicId, {
+    return await cloudinary.uploader.destroy(publicId, {
       resource_type: resourceType,
+      invalidate: true,
     });
-
-    return result;
   } catch (error) {
     console.error("Cloudinary deletion error:", error.message);
     return null;
@@ -80,4 +87,5 @@ const deleteFromCloudinary = async (fileUrl, resourceType = "image") => {
 export {
   uploadOnCloudinary,
   deleteFromCloudinary,
+  removeLocalFile,
 };

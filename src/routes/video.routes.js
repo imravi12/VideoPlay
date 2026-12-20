@@ -1,4 +1,3 @@
-
 import { Router } from "express";
 
 import {
@@ -12,27 +11,32 @@ import {
 
 import { verifyJWT } from "../middlewares/auth.middleware.js";
 import { upload } from "../middlewares/multer.middleware.js";
+import { cleanupTempFiles } from "../middlewares/cleanup.middleware.js";
 
 const router = Router();
 
-router.route("/")
+router
+  .route("/")
   .post(
     verifyJWT,
     upload.fields([
       { name: "videoFile", maxCount: 1 },
       { name: "thumbnail", maxCount: 1 },
     ]),
+    cleanupTempFiles,
     uploadVideo
   )
   .get(getAllVideos);
 
 router.route("/:videoId/views").patch(incrementVideoViews);
 
-router.route("/:videoId")
+router
+  .route("/:videoId")
   .get(getVideoById)
   .patch(
     verifyJWT,
     upload.single("thumbnail"),
+    cleanupTempFiles,
     updateVideo
   )
   .delete(verifyJWT, deleteVideo);

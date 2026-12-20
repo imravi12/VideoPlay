@@ -109,27 +109,43 @@ const registerUser = asyncHandler(async (req, res) => {
 });
 
 // Login user
-const loginUser = asyncHandler(async (req, res) => {
-  const { email, username, password } = req.body;
 
-  if ((!username && !email) || !password) {
+const loginUser = asyncHandler(async (req, res) => {
+  const { email, username, password } = req.body || {};
+
+  if (
+    (!email && !username) ||
+    typeof password !== "string" ||
+    !password
+  ) {
     throw new ApiError(400, "Username/email and password are required");
+  }
+
+  if (
+    (email !== undefined && typeof email !== "string") ||
+    (username !== undefined && typeof username !== "string")
+  ) {
+    throw new ApiError(400, "Invalid login input");
   }
 
   const conditions = [];
 
-  if (username) {
+  if (username?.trim()) {
     conditions.push({ username: username.trim().toLowerCase() });
   }
 
-  if (email) {
+  if (email?.trim()) {
     conditions.push({ email: email.trim().toLowerCase() });
+  }
+
+  if (!conditions.length) {
+    throw new ApiError(400, "Username/email and password are required");
   }
 
   const user = await User.findOne({ $or: conditions });
 
   if (!user) {
-    throw new ApiError(404, "User does not exist");
+    throw new ApiError(401, "Invalid user credentials");
   }
 
   const isPasswordValid = await user.isPasswordCorrect(password);
@@ -161,6 +177,7 @@ const loginUser = asyncHandler(async (req, res) => {
       )
     );
 });
+
 
 // Logout user
 const logoutUser = asyncHandler(async (req, res) => {
@@ -222,11 +239,21 @@ const refreshAccessToken = asyncHandler(async (req, res) => {
 });
 
 // Change current password
-const changeCurrentPassword = asyncHandler(async (req, res) => {
-  const { oldPassword, newPassword } = req.body;
 
-  if (!oldPassword || !newPassword) {
+const changeCurrentPassword = asyncHandler(async (req, res) => {
+  const { oldPassword, newPassword } = req.body || {};
+
+  if (
+    typeof oldPassword !== "string" ||
+    typeof newPassword !== "string" ||
+    !oldPassword ||
+    !newPassword
+  ) {
     throw new ApiError(400, "Old password and new password are required");
+  }
+
+  if (newPassword.length < 8) {
+    throw new ApiError(400, "New password must be at least 8 characters");
   }
 
   const user = await User.findById(req.user._id);
@@ -241,12 +268,20 @@ const changeCurrentPassword = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Invalid old password");
   }
 
+  if (oldPassword === newPassword) {
+    throw new ApiError(400, "New password must be different");
+  }
+
   user.password = newPassword;
-  await user.save({ validateBeforeSave: false });
+  user.refreshToken = undefined;
+
+  await user.save();
 
   return res
     .status(200)
-    .json(new ApiResponse(200, {}, "Password changed successfully"));
+    .clearCookie("accessToken", cookieOptions)
+    .clearCookie("refreshToken", cookieOptions)
+    .json(new ApiResponse(200, {}, "Password changed successfully. Please log in again."));
 });
 
 // Get current user

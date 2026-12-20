@@ -2,6 +2,7 @@
 import { ApiError } from "../utiles/ApiError.js";
 import { asyncHandler } from "../utiles/asyncHandler.js";
 import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
 import { User } from "../models/user.model.js";
 
 export const verifyJWT = asyncHandler(async (req, res, next) => {
@@ -13,6 +14,10 @@ export const verifyJWT = asyncHandler(async (req, res, next) => {
     throw new ApiError(401, "Unauthorized request");
   }
 
+  if (!process.env.ACCESS_TOKEN_SECRET) {
+    throw new ApiError(500, "Access token configuration is missing");
+  }
+
   let decodedToken;
 
   try {
@@ -20,11 +25,15 @@ export const verifyJWT = asyncHandler(async (req, res, next) => {
       token,
       process.env.ACCESS_TOKEN_SECRET
     );
-  } catch (error) {
+  } catch {
     throw new ApiError(401, "Invalid or expired access token");
   }
 
-  const user = await User.findById(decodedToken?._id).select(
+  if (!mongoose.isValidObjectId(decodedToken?._id)) {
+    throw new ApiError(401, "Invalid access token");
+  }
+
+  const user = await User.findById(decodedToken._id).select(
     "-password -refreshToken"
   );
 
