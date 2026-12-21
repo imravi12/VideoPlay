@@ -1,4 +1,3 @@
-
 import { Router } from "express";
 
 import {
@@ -17,27 +16,21 @@ import {
 
 import { upload } from "../middlewares/multer.middleware.js";
 import { verifyJWT } from "../middlewares/auth.middleware.js";
-
 import {
   authLimiter,
   passwordResetLimiter,
 } from "../middlewares/rateLimit.middleware.js";
+import { cleanupTempFiles } from "../middlewares/cleanup.middleware.js";
 
 const router = Router();
 
-// Public routes
 router.route("/register").post(
   authLimiter,
   upload.fields([
-    {
-      name: "avatar",
-      maxCount: 1,
-    },
-    {
-      name: "coverImage",
-      maxCount: 1,
-    },
+    { name: "avatar", maxCount: 1 },
+    { name: "coverImage", maxCount: 1 },
   ]),
+  cleanupTempFiles,
   registerUser
 );
 
@@ -45,7 +38,6 @@ router.route("/login").post(authLimiter, loginUser);
 
 router.route("/refresh-token").post(authLimiter, refreshAccessToken);
 
-// Secured routes
 router.route("/logout").post(verifyJWT, logoutUser);
 
 router
@@ -56,13 +48,19 @@ router.route("/current-user").get(verifyJWT, getCurrentUser);
 
 router.route("/update-account").put(verifyJWT, updateAccountDetails);
 
-router
-  .route("/avatar")
-  .patch(verifyJWT, upload.single("avatar"), updateUserAVatar);
+router.route("/avatar").patch(
+  verifyJWT,
+  upload.single("avatar"),
+  cleanupTempFiles,
+  updateUserAVatar
+);
 
-router
-  .route("/cover-image")
-  .patch(verifyJWT, upload.single("coverImage"), updateUserCoverImage);
+router.route("/cover-image").patch(
+  verifyJWT,
+  upload.single("coverImage"),
+  cleanupTempFiles,
+  updateUserCoverImage
+);
 
 router.route("/c/:username").get(verifyJWT, getUserChannelProfile);
 
