@@ -1,36 +1,41 @@
+import { useEffect } from "react";
+import { Routes, Route, Navigate } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
+
+import { fetchCurrentUser } from "./features/auth/authSlice";
+import ProtectedRoute from "./components/ProtectedRoute";
+
+import Login from "./pages/Login";
+import Register from "./pages/Register";
+import Home from "./pages/Home";
+
 function App() {
+  const dispatch = useDispatch();
+  const { isLoading } = useSelector((state) => state.auth);
+
+  useEffect(() => {
+    dispatch(fetchCurrentUser());
+  }, [dispatch]);
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#0f0f0f] text-white">
+        Loading VideoPlay...
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-[#0f0f0f] text-white">
-      <header className="flex items-center justify-between border-b border-white/10 px-6 py-4">
-        <h1 className="text-2xl font-bold text-red-500">
-          VideoPlay
-        </h1>
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
 
-        <span className="text-sm text-gray-400">
-          Video Streaming Platform
-        </span>
-      </header>
+      <Route element={<ProtectedRoute />}>
+        <Route path="/" element={<Home />} />
+      </Route>
 
-      <main className="flex min-h-[80vh] flex-col items-center justify-center px-4 text-center">
-        <h2 className="text-4xl font-bold">
-          Welcome to VideoPlay
-        </h2>
-
-        <p className="mt-4 text-gray-400">
-          Your video streaming platform is taking shape.
-        </p>
-
-        <div className="mt-8 rounded-xl border border-white/10 bg-[#181818] p-6">
-          <p className="text-lg font-semibold text-red-500">
-            Frontend Foundation Ready
-          </p>
-
-          <p className="mt-2 text-sm text-gray-400">
-            React + Redux + Axios + Tailwind CSS
-          </p>
-        </div>
-      </main>
-    </div>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
 }
 
