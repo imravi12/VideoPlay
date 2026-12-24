@@ -131,6 +131,7 @@ const getAllVideos = asyncHandler(async (req, res) => {
     search = "",
     sortBy = "createdAt",
     sortType = "desc",
+    ownerId,
   } = req.query;
 
   const parsedPage = Number.parseInt(page, 10);
@@ -156,6 +157,15 @@ const getAllVideos = asyncHandler(async (req, res) => {
   const safeSortType = sortType === "asc" ? 1 : -1;
 
   const filter = { isPublished: true };
+
+  // Filter videos by channel owner
+  if (ownerId) {
+    if (!mongoose.isValidObjectId(ownerId)) {
+      throw new ApiError(400, "Invalid channel owner ID");
+    }
+
+  filter.owner = new mongoose.Types.ObjectId(ownerId);
+  }
 
   if (typeof search === "string" && search.trim()) {
     const escapedSearch = search.trim().replace(

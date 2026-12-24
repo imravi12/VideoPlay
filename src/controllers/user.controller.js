@@ -386,7 +386,9 @@ const getUserChannelProfile = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Username is required");
   }
 
-  const currentUserId = new mongoose.Types.ObjectId(req.user._id);
+  const currentUserId = req.user?._id
+  ? new mongoose.Types.ObjectId(req.user._id)
+  : null;
 
   const channel = await User.aggregate([
     {
@@ -437,9 +439,9 @@ const getUserChannelProfile = asyncHandler(async (req, res) => {
         videosCount: {
           $ifNull: [{ $arrayElemAt: ["$videoCount.count", 0] }, 0],
         },
-        isSubscribed: {
-          $in: [currentUserId, "$subscribers.subscriber"],
-        },
+        isSubscribed: currentUserId
+          ? { $in: [currentUserId, "$subscribers.subscriber"] }
+          : false,
       },
     },
     {

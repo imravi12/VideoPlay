@@ -15,7 +15,10 @@ import {
 } from "../controllers/user.controller.js";
 
 import { upload } from "../middlewares/multer.middleware.js";
-import { verifyJWT } from "../middlewares/auth.middleware.js";
+import {
+  verifyJWT,
+  optionalVerifyJWT,
+} from "../middlewares/auth.middleware.js";
 import {
   authLimiter,
   passwordResetLimiter,
@@ -62,7 +65,7 @@ router.route("/cover-image").patch(
   updateUserCoverImage
 );
 
-router.route("/c/:username").get(verifyJWT, getUserChannelProfile);
+router.route("/c/:username").get(optionalVerifyJWT, getUserChannelProfile);
 
 router.route("/watch-history").get(verifyJWT, getWatchHistory);
 

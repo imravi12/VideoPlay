@@ -1,30 +1,25 @@
 
-import { NavLink } from "react-router-dom";
+import { Link, NavLink } from "react-router-dom";
+import { useSelector } from "react-redux";
 import {
   Home,
-  Clapperboard,
-  Users,
-  History,
-  Clock,
-  ThumbsUp,
-  Menu,
-  PlaySquare,
+  Upload,
+  LayoutDashboard,
+  User,
+  LogIn,
+  UserPlus,
 } from "lucide-react";
 
-const links = [
-  { label: "Home", icon: Home, path: "/" },
-  { label: "Shorts", icon: Clapperboard, path: "/shorts" },
-  { label: "Subscriptions", icon: Users, path: "/subscriptions" },
-];
-
-const libraryLinks = [
-  { label: "History", icon: History },
-  { label: "Watch later", icon: Clock },
-  { label: "Liked videos", icon: ThumbsUp },
-  { label: "Your videos", icon: PlaySquare },
-];
-
 function Sidebar({ open, onClose }) {
+  const { user, isAuthenticated } = useSelector((state) => state.auth);
+
+  const navClass = ({ isActive }) =>
+    `flex items-center gap-5 rounded-lg px-4 py-3 text-sm transition ${
+      isActive
+        ? "bg-[#272727] font-semibold"
+        : "hover:bg-[#272727]"
+    }`;
+
   return (
     <>
       {open && (
@@ -41,44 +36,75 @@ function Sidebar({ open, onClose }) {
         }`}
       >
         <nav className="space-y-1">
-          {links.map(({ label, icon: Icon, path }) => (
-            <NavLink
-              key={label}
-              to={path}
-              onClick={onClose}
-              className={({ isActive }) =>
-                `flex items-center gap-5 rounded-lg px-4 py-3 text-sm ${
-                  isActive
-                    ? "bg-[#272727] font-semibold"
-                    : "hover:bg-[#272727]"
-                }`
-              }
-            >
-              <Icon size={21} />
-              {label}
-            </NavLink>
-          ))}
+          <NavLink to="/" onClick={onClose} className={navClass}>
+            <Home size={21} />
+            Home
+          </NavLink>
         </nav>
 
         <div className="my-4 border-t border-[#272727]" />
 
-        <h3 className="px-4 py-2 text-sm font-semibold">You</h3>
+        {isAuthenticated ? (
+          <>
+            <h3 className="px-4 py-2 text-sm font-semibold">You</h3>
 
-        <nav className="space-y-1">
-          {libraryLinks.map(({ label, icon: Icon }) => (
-            <button
-              key={label}
-              type="button"
-              className="flex w-full items-center gap-5 rounded-lg px-4 py-3 text-left text-sm hover:bg-[#272727]"
-              onClick={() => {
-                onClose();
-              }}
+            <nav className="space-y-1">
+              {user?.username && (
+                <NavLink
+                  to={`/channel/${user.username}`}
+                  onClick={onClose}
+                  className={navClass}
+                >
+                  <User size={21} />
+                  Your channel
+                </NavLink>
+              )}
+
+              <NavLink
+                to="/upload"
+                onClick={onClose}
+                className={navClass}
+              >
+                <Upload size={21} />
+                Upload video
+              </NavLink>
+
+              <NavLink
+                to="/dashboard"
+                onClick={onClose}
+                className={navClass}
+              >
+                <LayoutDashboard size={21} />
+                Dashboard
+              </NavLink>
+            </nav>
+          </>
+        ) : (
+          <div className="px-3 py-4">
+            <p className="mb-4 text-sm leading-6 text-gray-300">
+              Sign in to upload videos, like videos, subscribe to channels
+              and join the conversation.
+            </p>
+
+            <Link
+              to="/login"
+              onClick={onClose}
+              className="mb-2 flex items-center justify-center gap-2 rounded-full border border-[#3f3f3f] px-4 py-2.5 text-sm font-semibold text-blue-400 hover:bg-[#272727]"
             >
-              <Icon size={21} />
-              {label}
-            </button>
-          ))}
-        </nav>
+              <LogIn size={18} />
+              Login
+            </Link>
+
+            <Link
+              to="/register"
+              onClick={onClose}
+              className="flex items-center justify-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-black hover:bg-gray-200"
+            >
+              <UserPlus size={18} />
+              Create account
+            </Link>
+          </div>
+        )}
       </aside>
     </>
   );

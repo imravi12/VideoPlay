@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { toast } from "react-hot-toast";
 import { loginUser } from "../features/auth/authSlice";
@@ -7,6 +7,10 @@ import { loginUser } from "../features/auth/authSlice";
 function Login() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+
+  const location = useLocation();
+
+  const redirectTo = location.state?.from?.pathname || "/";
 
   const { isAuthenticated } = useSelector((state) => state.auth);
 
@@ -17,7 +21,9 @@ function Login() {
 
   const [loading, setLoading] = useState(false);
 
-  if (isAuthenticated) return <Navigate to="/" replace />;
+  if (isAuthenticated) {
+  return <Navigate to={redirectTo} replace />;
+  }
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -35,7 +41,7 @@ function Login() {
     try {
       await dispatch(loginUser(form)).unwrap();
       toast.success("Login successful!");
-      navigate("/");
+      navigate(redirectTo, { replace: true });
     } catch (error) {
       toast.error(error || "Login failed");
     } finally {

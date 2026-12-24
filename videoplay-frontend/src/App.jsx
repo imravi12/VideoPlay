@@ -9,6 +9,9 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import Home from "./pages/Home";
 import Watch from "./pages/Watch";
+import Channel from "./pages/Channel";
+import Upload from "./pages/Upload";
+import Dashboard from "./pages/Dashboard";
 
 function App() {
   const dispatch = useDispatch();
@@ -26,19 +29,28 @@ function App() {
     );
   }
 
+  
   return (
     <Routes>
+      {/* Public routes */}
+      <Route path="/" element={<Home />} />
+      <Route path="/watch/:videoId" element={<Watch />} />
+      <Route path="/channel/:username" element={<Channel />} />
+  
+      {/* Authentication */}
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
-
+  
+      {/* Protected routes */}
       <Route element={<ProtectedRoute />}>
-        <Route path="/" element={<Home />} />
-        <Route path="/watch/:videoId" element={<Watch />} />
+        <Route path="/upload" element={<Upload />} />
+        <Route path="/dashboard" element={<Dashboard />} />
       </Route>
-
+  
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
+
 }
 
 export default App;

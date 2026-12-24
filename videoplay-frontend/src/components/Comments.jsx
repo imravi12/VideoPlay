@@ -1,7 +1,14 @@
 
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { MessageCircle, Pencil, Trash2, X, Check } from "lucide-react";
+import {
+  MessageCircle,
+  Pencil,
+  Trash2,
+  X,
+  Check,
+} from "lucide-react";
 import toast from "react-hot-toast";
 import api from "../services/api";
 
@@ -23,7 +30,9 @@ function timeAgo(date) {
 }
 
 function Comments({ videoId }) {
-  const { user } = useSelector((state) => state.auth);
+  const { user, isAuthenticated } = useSelector(
+    (state) => state.auth
+  );
 
   const [comments, setComments] = useState([]);
   const [commentText, setCommentText] = useState("");
@@ -76,11 +85,14 @@ function Comments({ videoId }) {
     setComments([]);
     setPage(1);
     setTotalPages(1);
+    setEditingId(null);
     fetchComments(1, false);
   }, [videoId]);
 
   const handleAddComment = async (event) => {
     event.preventDefault();
+
+    if (!isAuthenticated) return;
 
     const text = commentText.trim();
 
@@ -191,37 +203,53 @@ function Comments({ videoId }) {
       </h2>
 
       {/* Add Comment */}
-      <form onSubmit={handleAddComment} className="mb-8 flex gap-3">
-        <img
-          src={
-            user?.avatar ||
-            "https://placehold.co/40x40/333333/ffffff?text=U"
-          }
-          alt="Your avatar"
-          className="h-10 w-10 shrink-0 rounded-full object-cover"
-        />
-
-        <div className="min-w-0 flex-1">
-          <textarea
-            value={commentText}
-            onChange={(event) => setCommentText(event.target.value)}
-            placeholder="Write a comment..."
-            rows={2}
-            maxLength={1000}
-            className="w-full resize-y border-b border-[#444] bg-transparent pb-2 text-sm text-white outline-none placeholder:text-gray-500 focus:border-white"
+      {isAuthenticated ? (
+        <form onSubmit={handleAddComment} className="mb-8 flex gap-3">
+          <img
+            src={
+              user?.avatar ||
+              "https://placehold.co/40x40/333333/ffffff?text=U"
+            }
+            alt="Your avatar"
+            className="h-10 w-10 shrink-0 rounded-full object-cover"
           />
 
-          <div className="mt-3 flex justify-end">
-            <button
-              type="submit"
-              disabled={submitting || !commentText.trim()}
-              className="rounded-full bg-white px-5 py-2 text-sm font-semibold text-black hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {submitting ? "Posting..." : "Comment"}
-            </button>
+          <div className="min-w-0 flex-1">
+            <textarea
+              value={commentText}
+              onChange={(event) => setCommentText(event.target.value)}
+              placeholder="Write a comment..."
+              rows={2}
+              maxLength={1000}
+              className="w-full resize-y border-b border-[#444] bg-transparent pb-2 text-sm text-white outline-none placeholder:text-gray-500 focus:border-white"
+            />
+
+            <div className="mt-3 flex justify-end">
+              <button
+                type="submit"
+                disabled={submitting || !commentText.trim()}
+                className="rounded-full bg-white px-5 py-2 text-sm font-semibold text-black hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {submitting ? "Posting..." : "Comment"}
+              </button>
+            </div>
           </div>
+        </form>
+      ) : (
+        <div className="mb-8 rounded-xl border border-[#333] bg-[#202020] p-4">
+          <p className="text-sm text-gray-300">
+            Sign in to join the conversation.
+          </p>
+
+          <Link
+            to="/login"
+            state={{ from: { pathname: `/watch/${videoId}` } }}
+            className="mt-3 inline-block rounded-full bg-white px-5 py-2 text-sm font-semibold text-black hover:bg-gray-200"
+          >
+            Sign in to comment
+          </Link>
         </div>
-      </form>
+      )}
 
       {/* Comments List */}
       {loading ? (
@@ -236,7 +264,9 @@ function Comments({ videoId }) {
         <div className="space-y-6">
           {comments.map((comment) => {
             const owner = comment.owner || {};
+
             const isOwner =
+              isAuthenticated &&
               user?._id &&
               owner._id &&
               user._id.toString() === owner._id.toString();
@@ -328,9 +358,7 @@ function Comments({ videoId }) {
 
                       <button
                         type="button"
-                        onClick={() =>
-                          handleDeleteComment(comment._id)
-                        }
+                        onClick={() => handleDeleteComment(comment._id)}
                         className="flex items-center gap-1 text-xs text-gray-400 hover:text-red-400"
                       >
                         <Trash2 size={13} />

@@ -5,6 +5,7 @@ import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 import { User } from "../models/user.model.js";
 
+// Required authentication: protected routes
 export const verifyJWT = asyncHandler(async (req, res, next) => {
   const token =
     req.cookies?.accessToken ||
@@ -42,5 +43,45 @@ export const verifyJWT = asyncHandler(async (req, res, next) => {
   }
 
   req.user = user;
+  next();
+});
+
+// Optional authentication: public routes that support logged-in users
+export const optionalVerifyJWT = asyncHandler(async (req, res, next) => {
+  req.user = null;
+
+  const token =
+    req.cookies?.accessToken ||
+    req.header("Authorization")?.replace(/^Bearer\s+/i, "");
+
+  // No token: continue as a guest
+  if (!token || !process.env.ACCESS_TOKEN_SECRET) {
+    return next();
+  }
+
+  let decodedToken;
+
+  try {
+    decodedToken = jwt.verify(
+      token,
+      process.env.ACCESS_TOKEN_SECRET
+    );
+  } catch {
+    // Invalid or expired token: continue as a guest
+    return next();
+  }
+
+  if (!mongoose.isValidObjectId(decodedToken?._id)) {
+    return next();
+  }
+
+  const user = await User.findById(decodedToken._id).select(
+    "-password -refreshToken"
+  );
+
+  if (user) {
+    req.user = user;
+  }
+
   next();
 });

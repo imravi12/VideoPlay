@@ -56,7 +56,9 @@ function timeAgo(date) {
 function Watch() {
   const { videoId } = useParams();
 
-  const { user } = useSelector((state) => state.auth);
+  const { user, isAuthenticated } = useSelector(
+    (state) => state.auth
+  );
 
   const [video, setVideo] = useState(null);
   const [relatedVideos, setRelatedVideos] = useState([]);
@@ -95,7 +97,7 @@ function Watch() {
 
         setVideo(fetchedVideo);
 
-        // Increment views once when opening this video.
+        // Increment views only once per video visit.
         if (lastCountedVideoId.current !== videoId) {
           lastCountedVideoId.current = videoId;
 
@@ -121,15 +123,28 @@ function Watch() {
 
         if (cancelled) return;
 
-        // Load like status and subscription status.
         const channelId = fetchedVideo.owner?._id;
+        const username = fetchedVideo.owner?.username;
 
-        const statusRequests = [
-          api.get(`/likes/videos/${videoId}/status`),
-          channelId
-            ? api.get(`/subscriptions/channel/${channelId}/status`)
-            : Promise.resolve(null),
-        ];
+        // Authenticated visitors can see their personal status.
+        // Logged-out visitors can still see public counts.
+        const statusRequests = isAuthenticated
+          ? [
+              api.get(`/likes/videos/${videoId}/status`),
+              channelId
+                ? api.get(
+                    `/subscriptions/channel/${channelId}/status`
+                  )
+                : Promise.resolve(null),
+            ]
+          : [
+              api.get(
+                `/likes/videos/${videoId}/users?page=1&limit=1`
+              ),
+              username
+                ? api.get(`/users/c/${username}`)
+                : Promise.resolve(null),
+            ];
 
         const [likeResult, subscriptionResult] =
           await Promise.allSettled(statusRequests);
@@ -139,10 +154,14 @@ function Watch() {
         if (likeResult.status === "fulfilled") {
           const likeData = likeResult.value.data.data;
 
-          setIsLiked(likeData.isLiked);
-          setTotalLikes(likeData.totalLikes);
+          if (isAuthenticated) {
+            setIsLiked(likeData.isLiked);
+            setTotalLikes(likeData.totalLikes);
+          } else {
+            setTotalLikes(likeData.totalLikes || 0);
+          }
         } else {
-          console.error("Like status failed:", likeResult.reason);
+          console.error("Like information failed:", likeResult.reason);
         }
 
         if (
@@ -152,11 +171,17 @@ function Watch() {
           const subscriptionData =
             subscriptionResult.value.data.data;
 
-          setIsSubscribed(subscriptionData.isSubscribed);
-          setTotalSubscribers(subscriptionData.totalSubscribers);
+          if (isAuthenticated) {
+            setIsSubscribed(subscriptionData.isSubscribed);
+            setTotalSubscribers(subscriptionData.totalSubscribers);
+          } else {
+            setTotalSubscribers(
+              subscriptionData.subscribersCount || 0
+            );
+          }
         } else if (subscriptionResult.status === "rejected") {
           console.error(
-            "Subscription status failed:",
+            "Subscription information failed:",
             subscriptionResult.reason
           );
         }
@@ -193,10 +218,12 @@ function Watch() {
     return () => {
       cancelled = true;
     };
-  }, [videoId]);
+  }, [videoId, isAuthenticated]);
 
   // Like / Unlike video
   const handleLike = async () => {
+    if (!isAuthenticated) return;
+
     if (likeLoading) return;
 
     setLikeLoading(true);
@@ -222,7 +249,9 @@ function Watch() {
 
   // Subscribe / Unsubscribe
   const handleSubscription = async () => {
-    if (!video?.owner?._id || subscriptionLoading) return;
+    if (!isAuthenticated || !video?.owner?._id || subscriptionLoading) {
+      return;
+    }
 
     const channelId = video.owner._id;
 
@@ -255,25 +284,31 @@ function Watch() {
   };
 
   if (loading) {
-  return (
-    <div className="min-h-screen flex items-center justify-center text-white">
-      Loading video...
-    </div>
-  );
-}
+    return (
+      <div className="min-h-screen flex items-center justify-center text-white">
+        Loading video...
+      </div>
+    );
+  }
 
-if (!video) {
-  return (
-    <div className="min-h-screen flex items-center justify-center text-white">
-      Video not found or failed to load.
-    </div>
-  );
-}
+  if (!video) {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-white">
+        Video not found or failed to load.
+      </div>
+    );
+  }
 
   const owner = video.owner || {};
+
   const isOwnChannel =
-    user?._id && owner._id &&
+    user?._id &&
+    owner._id &&
     user._id.toString() === owner._id.toString();
+
+  const loginRedirect = {
+    pathname: `/watch/${videoId}`,
+  };
 
   return (
     <div className="min-h-screen bg-[#0f0f0f] text-white">
@@ -329,29 +364,41 @@ if (!video) {
 
           {/* Like Button */}
           <div className="my-4 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={handleLike}
-              disabled={likeLoading}
-              className={`flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition ${
-                isLiked
-                  ? "bg-blue-600 text-white"
-                  : "bg-[#272727] text-white hover:bg-[#3a3a3a]"
-              } disabled:cursor-not-allowed disabled:opacity-60`}
-            >
-              <ThumbsUp
-                size={18}
-                fill={isLiked ? "currentColor" : "none"}
-              />
+            {isAuthenticated ? (
+              <button
+                type="button"
+                onClick={handleLike}
+                disabled={likeLoading}
+                className={`flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition ${
+                  isLiked
+                    ? "bg-blue-600 text-white"
+                    : "bg-[#272727] text-white hover:bg-[#3a3a3a]"
+                } disabled:cursor-not-allowed disabled:opacity-60`}
+              >
+                <ThumbsUp
+                  size={18}
+                  fill={isLiked ? "currentColor" : "none"}
+                />
 
-              {likeLoading
-                ? "Please wait..."
-                : isLiked
-                  ? "Liked"
-                  : "Like"}
+                {likeLoading
+                  ? "Please wait..."
+                  : isLiked
+                    ? "Liked"
+                    : "Like"}
 
-              <span>{formatCount(totalLikes)}</span>
-            </button>
+                <span>{formatCount(totalLikes)}</span>
+              </button>
+            ) : (
+              <Link
+                to="/login"
+                state={{ from: loginRedirect }}
+                className="flex items-center gap-2 rounded-full bg-[#272727] px-5 py-2.5 text-sm font-semibold hover:bg-[#3a3a3a]"
+              >
+                <ThumbsUp size={18} />
+                Sign in to like
+                <span>{formatCount(totalLikes)}</span>
+              </Link>
+            )}
           </div>
 
           {/* Channel Information */}
@@ -367,9 +414,12 @@ if (!video) {
               />
 
               <div className="min-w-0">
-                <h2 className="truncate font-semibold">
+                <Link
+                  to={`/channel/${owner.username}`}
+                  className="truncate font-semibold hover:text-gray-300"
+                >
                   {owner.fullName || owner.username || "VideoPlay Creator"}
-                </h2>
+                </Link>
 
                 <p className="text-sm text-gray-400">
                   @{owner.username || "creator"}
@@ -382,22 +432,32 @@ if (!video) {
             </div>
 
             {!isOwnChannel && (
-              <button
-                type="button"
-                onClick={handleSubscription}
-                disabled={subscriptionLoading}
-                className={`rounded-full px-5 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
-                  isSubscribed
-                    ? "bg-[#272727] text-white hover:bg-[#3a3a3a]"
-                    : "bg-white text-black hover:bg-gray-200"
-                }`}
-              >
-                {subscriptionLoading
-                  ? "Please wait..."
-                  : isSubscribed
-                    ? "Subscribed"
-                    : "Subscribe"}
-              </button>
+              isAuthenticated ? (
+                <button
+                  type="button"
+                  onClick={handleSubscription}
+                  disabled={subscriptionLoading}
+                  className={`rounded-full px-5 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                    isSubscribed
+                      ? "bg-[#272727] text-white hover:bg-[#3a3a3a]"
+                      : "bg-white text-black hover:bg-gray-200"
+                  }`}
+                >
+                  {subscriptionLoading
+                    ? "Please wait..."
+                    : isSubscribed
+                      ? "Subscribed"
+                      : "Subscribe"}
+                </button>
+              ) : (
+                <Link
+                  to="/login"
+                  state={{ from: loginRedirect }}
+                  className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-black hover:bg-gray-200"
+                >
+                  Sign in to subscribe
+                </Link>
+              )
             )}
           </div>
 
@@ -427,6 +487,7 @@ if (!video) {
               </button>
             )}
           </div>
+
           <Comments videoId={videoId} />
         </section>
 
