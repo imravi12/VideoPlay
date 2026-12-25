@@ -39,52 +39,61 @@ function VideoCard({ video }) {
   const owner = video.owner || {};
 
   return (
-    <article className="min-w-0">
+    <article className="group min-w-0 w-full">
       {/* Thumbnail */}
-      <Link to={`/watch/${videoId}`} className="block">
-        <div className="aspect-video overflow-hidden rounded-xl bg-[#272727]">
+      <Link
+        to={`/watch/${videoId}`}
+        className="block overflow-hidden rounded-xl bg-[#272727]"
+      >
+        <div className="aspect-video overflow-hidden">
           <img
             src={
               video.thumbnail ||
               "https://placehold.co/640x360/272727/ffffff?text=VideoPlay"
             }
             alt={video.title || "Video thumbnail"}
-            className="h-full w-full object-cover transition-transform duration-200 hover:scale-105"
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
             loading="lazy"
           />
         </div>
       </Link>
 
       {/* Video information */}
-      <div className="mt-3 flex items-start gap-3">
+      <div className="mt-2.5 flex items-start gap-2.5 sm:mt-3 sm:gap-3">
+
         {/* Creator avatar */}
         <Link
           to={`/channel/${owner.username}`}
-          className="shrink-0"
+          className="mt-0.5 shrink-0"
+          aria-label={`Visit ${owner.fullName || owner.username || "creator"} channel`}
         >
           <img
-            src={owner.avatar || "https://placehold.co/40x40/272727/ffffff?text=U"}
+            src={
+              owner.avatar ||
+              "https://placehold.co/40x40/272727/ffffff?text=U"
+            }
             alt={owner.fullName || "Creator"}
-            className="h-9 w-9 rounded-full object-cover"
+            className="h-8 w-8 rounded-full object-cover sm:h-9 sm:w-9"
+            loading="lazy"
           />
         </Link>
 
         {/* Title and creator details */}
         <div className="min-w-0 flex-1">
           <Link to={`/watch/${videoId}`}>
-            <h2 className="line-clamp-2 text-sm font-semibold leading-5 hover:text-gray-300">
+            <h2 className="line-clamp-2 text-[13px] font-semibold leading-[1.4] text-white transition-colors group-hover:text-gray-300 sm:text-sm sm:leading-5">
               {video.title || "Untitled video"}
             </h2>
           </Link>
 
           <Link
             to={`/channel/${owner.username}`}
-            className="mt-1 block truncate text-xs text-gray-400 hover:text-white"
+            className="mt-1 block truncate text-xs text-gray-400 transition-colors hover:text-white"
           >
             {owner.fullName || owner.username || "VideoPlay creator"}
           </Link>
 
-          <p className="text-xs text-gray-400">
+          <p className="mt-0.5 text-[11px] leading-4 text-gray-400 sm:text-xs">
             {formatViews(video.views)} · {timeAgo(video.createdAt)}
           </p>
         </div>
@@ -93,7 +102,7 @@ function VideoCard({ video }) {
         <button
           type="button"
           aria-label="More options"
-          className="h-fit shrink-0 rounded-full p-1 hover:bg-[#272727]"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-300 transition-colors hover:bg-[#272727] active:bg-[#383838]"
         >
           <MoreVertical size={19} />
         </button>

@@ -55,8 +55,12 @@ export const optionalVerifyJWT = asyncHandler(async (req, res, next) => {
     req.header("Authorization")?.replace(/^Bearer\s+/i, "");
 
   // No token: continue as a guest
-  if (!token || !process.env.ACCESS_TOKEN_SECRET) {
+  if (!token) {
     return next();
+  }
+
+  if (!process.env.ACCESS_TOKEN_SECRET) {
+    throw new ApiError(500, "Access token configuration is missing");
   }
 
   let decodedToken;
@@ -67,21 +71,21 @@ export const optionalVerifyJWT = asyncHandler(async (req, res, next) => {
       process.env.ACCESS_TOKEN_SECRET
     );
   } catch {
-    // Invalid or expired token: continue as a guest
-    return next();
+    throw new ApiError(401, "Invalid or expired access token");
   }
 
   if (!mongoose.isValidObjectId(decodedToken?._id)) {
-    return next();
+    throw new ApiError(401, "Invalid access token");
   }
 
   const user = await User.findById(decodedToken._id).select(
     "-password -refreshToken"
   );
 
-  if (user) {
-    req.user = user;
+  if (!user) {
+    throw new ApiError(401, "Invalid access token");
   }
 
+  req.user = user;
   next();
 });

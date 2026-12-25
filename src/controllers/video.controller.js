@@ -5,6 +5,7 @@ import { asyncHandler } from "../utiles/asyncHandler.js";
 import { ApiError } from "../utiles/ApiError.js";
 import { ApiResponse } from "../utiles/ApiResponse.js";
 import { Video } from "../models/video.model.js";
+import { User } from "../models/user.model.js";
 import {
   uploadOnCloudinary,
   deleteFromCloudinary,
@@ -230,16 +231,15 @@ const getVideoById = asyncHandler(async (req, res) => {
   );
 });
 
-// Update video details and thumbnail (owner only)
+
+// Update video details, video file and thumbnail (owner only)
 const updateVideo = asyncHandler(async (req, res) => {
   const { videoId } = req.params;
   const body = req.body || {};
 
-  // Only these body fields can be updated through this endpoint
   const allowedFields = ["title", "description"];
-  const receivedFields = Object.keys(body);
 
-  const unsupportedFields = receivedFields.filter(
+  const unsupportedFields = Object.keys(body).filter(
     (field) => !allowedFields.includes(field)
   );
 
@@ -270,35 +270,66 @@ const updateVideo = asyncHandler(async (req, res) => {
     video.description = description.trim();
   }
 
-  const thumbnailLocalPath = req.file?.path;
+  // Get uploaded files from Multer
+  const videoLocalPath = req.files?.videoFile?.[0]?.path;
+  const thumbnailLocalPath = req.files?.thumbnail?.[0]?.path;
 
   if (
     title === undefined &&
     description === undefined &&
+    !videoLocalPath &&
     !thumbnailLocalPath
   ) {
     throw new ApiError(400, "At least one field is required to update");
   }
 
+  let uploadedVideo;
   let uploadedThumbnail;
 
-  if (thumbnailLocalPath) {
-    uploadedThumbnail = await uploadOnCloudinary(thumbnailLocalPath);
-
-    if (!uploadedThumbnail?.secure_url) {
-      throw new ApiError(500, "Thumbnail upload failed");
-    }
-  }
-
+  const oldVideoUrl = video.videoFile;
   const oldThumbnailUrl = video.thumbnail;
 
-  if (uploadedThumbnail) {
-    video.thumbnail = uploadedThumbnail.secure_url;
-  }
-
   try {
+    // Upload replacement video
+    if (videoLocalPath) {
+      uploadedVideo = await uploadOnCloudinary(videoLocalPath);
+
+      if (!uploadedVideo?.secure_url) {
+        throw new ApiError(500, "Video upload failed");
+      }
+
+      video.videoFile = uploadedVideo.secure_url;
+      video.duration = uploadedVideo.duration || 0;
+    }
+    console.log("Replacement video upload:", {
+      resource_type: uploadedVideo?.resource_type,
+      format: uploadedVideo?.format,
+      secure_url: uploadedVideo?.secure_url,
+      duration: uploadedVideo?.duration,
+    });
+
+    // Upload replacement thumbnail
+    if (thumbnailLocalPath) {
+      uploadedThumbnail = await uploadOnCloudinary(
+        thumbnailLocalPath
+      );
+
+      if (!uploadedThumbnail?.secure_url) {
+        throw new ApiError(500, "Thumbnail upload failed");
+      }
+
+      video.thumbnail = uploadedThumbnail.secure_url;
+    }
+
+    // Save updated video
     await video.save();
   } catch (error) {
+    // Clean up newly uploaded files if database update fails
+    await safeCloudinaryDelete(
+      uploadedVideo?.secure_url,
+      "video"
+    );
+
     await safeCloudinaryDelete(
       uploadedThumbnail?.secure_url,
       "image"
@@ -307,7 +338,11 @@ const updateVideo = asyncHandler(async (req, res) => {
     throw error;
   }
 
-  // Delete the old thumbnail only after the database update succeeds
+  // Clean up old Cloudinary files only after successful save
+  const videoCleanup = uploadedVideo
+    ? await safeCloudinaryDelete(oldVideoUrl, "video")
+    : "not_required";
+
   const thumbnailCleanup = uploadedThumbnail
     ? await safeCloudinaryDelete(oldThumbnailUrl, "image")
     : "not_required";
@@ -322,12 +357,14 @@ const updateVideo = asyncHandler(async (req, res) => {
       200,
       {
         video: updatedVideo,
+        videoCleanup,
         thumbnailCleanup,
       },
       "Video updated successfully"
     )
   );
 });
+
 
 // Delete video (owner only)
 const deleteVideo = asyncHandler(async (req, res) => {
@@ -360,6 +397,7 @@ const deleteVideo = asyncHandler(async (req, res) => {
 });
 
 // Increment video views
+// Increment video views and update logged-in user's watch history
 const incrementVideoViews = asyncHandler(async (req, res) => {
   const { videoId } = req.params;
 
@@ -380,6 +418,25 @@ const incrementVideoViews = asyncHandler(async (req, res) => {
 
   if (!video) {
     throw new ApiError(404, "Video not found");
+  }
+
+  // Save watch history only for authenticated users
+  if (req.user?._id) {
+    const user = await User.findById(req.user._id);
+
+    if (user) {
+      const previousHistory = user.watchHistory || [];
+
+      // Move the current video to the beginning without duplicates
+      user.watchHistory = [
+        video._id,
+        ...previousHistory.filter(
+          (id) => id.toString() !== video._id.toString()
+        ),
+      ].slice(0, 100);
+
+      await user.save();
+    }
   }
 
   return res.status(200).json(

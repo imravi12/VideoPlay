@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import toast from "react-hot-toast";
@@ -45,9 +46,19 @@ function Home() {
   }, []);
 
   const displayedVideos = useMemo(() => {
-    let result = videos.filter((video) =>
-      (video.title || "").toLowerCase().includes(search.toLowerCase())
-    );
+    const searchTerm = search.trim().toLowerCase();
+
+    let result = videos.filter((video) => {
+      const title = video.title || "";
+      const channelName = video.owner?.fullName || "";
+      const username = video.owner?.username || "";
+
+      return (
+        title.toLowerCase().includes(searchTerm) ||
+        channelName.toLowerCase().includes(searchTerm) ||
+        username.toLowerCase().includes(searchTerm)
+      );
+    });
 
     if (category === "Recently uploaded") {
       result = [...result].sort(
@@ -65,7 +76,7 @@ function Home() {
   }, [videos, search, category]);
 
   return (
-    <div className="min-h-screen bg-[#0f0f0f] text-white">
+    <div className="min-h-screen overflow-x-hidden bg-[#0f0f0f] text-white">
       <Header
         onMenuClick={() => setSidebarOpen((previous) => !previous)}
         onSearch={setSearch}
@@ -77,58 +88,83 @@ function Home() {
       />
 
       <main className="min-h-screen pt-16 md:ml-60">
-        <div className="sticky top-16 z-20 flex gap-3 overflow-x-auto border-b border-[#272727] bg-[#0f0f0f] px-4 py-4">
-          {categories.map((item) => (
-            <button
-              key={item}
-              onClick={() => setCategory(item)}
-              className={`shrink-0 rounded-lg px-4 py-2 text-sm font-medium transition ${
-                category === item
-                  ? "bg-white text-black"
-                  : "bg-[#272727] hover:bg-[#3f3f3f]"
-              }`}
-            >
-              {item}
-            </button>
-          ))}
+        {/* Category filters */}
+        <div className="sticky top-16 z-20 border-b border-[#272727] bg-[#0f0f0f]">
+          <div className="flex gap-2 overflow-x-auto px-3 py-3 sm:gap-3 sm:px-5 sm:py-4">
+            {categories.map((item) => (
+              <button
+                key={item}
+                onClick={() => setCategory(item)}
+                className={`shrink-0 rounded-lg px-3 py-2 text-xs font-medium transition sm:px-4 sm:text-sm ${
+                  category === item
+                    ? "bg-white text-black"
+                    : "bg-[#272727] hover:bg-[#3f3f3f]"
+                }`}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <section className="p-4 sm:p-6">
-          <div className="mb-6 flex items-center justify-between">
-            <h1 className="text-xl font-bold">Recommended videos</h1>
+        <section className="px-3 py-5 sm:px-5 sm:py-6 lg:px-7">
+          {/* Heading */}
+          <div className="mb-5 flex items-center justify-between gap-3 sm:mb-7">
+            <div className="min-w-0">
+              <h1 className="text-lg font-bold sm:text-xl">
+                Recommended videos
+              </h1>
+              {!loading && !error && (
+                <p className="mt-1 text-xs text-gray-400 sm:text-sm">
+                  {displayedVideos.length} videos
+                </p>
+              )}
+            </div>
 
             <button
               onClick={fetchVideos}
               disabled={loading}
-              className="flex items-center gap-2 rounded-lg bg-[#272727] px-3 py-2 text-sm hover:bg-[#3f3f3f] disabled:opacity-50"
+              className="flex shrink-0 items-center gap-2 rounded-lg bg-[#272727] px-3 py-2 text-xs transition hover:bg-[#3f3f3f] disabled:opacity-50 sm:text-sm"
             >
-              <RefreshCw size={16} />
-              Refresh
+              <RefreshCw
+                size={16}
+                className={loading ? "animate-spin" : ""}
+              />
+              <span>Refresh</span>
             </button>
           </div>
 
+          {/* Loading */}
           {loading ? (
-            <div className="py-20 text-center text-gray-400">
-              Loading videos...
+            <div className="grid grid-cols-1 gap-6 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {Array.from({ length: 8 }).map((_, index) => (
+                <div key={index} className="animate-pulse">
+                  <div className="aspect-video rounded-xl bg-[#272727]" />
+                  <div className="mt-3 h-4 w-3/4 rounded bg-[#272727]" />
+                  <div className="mt-2 h-3 w-1/2 rounded bg-[#272727]" />
+                </div>
+              ))}
             </div>
           ) : error ? (
-            <div className="py-20 text-center">
-              <p className="mb-4 text-red-400">{error}</p>
+            <div className="py-16 text-center sm:py-20">
+              <p className="mb-4 text-sm text-red-400">{error}</p>
               <button
                 onClick={fetchVideos}
-                className="rounded-lg bg-white px-5 py-2 text-sm font-semibold text-black"
+                className="rounded-lg bg-white px-5 py-2.5 text-sm font-semibold text-black hover:bg-gray-200"
               >
                 Try again
               </button>
             </div>
           ) : displayedVideos.length === 0 ? (
-            <div className="py-20 text-center text-gray-400">
-              {search
-                ? "No videos match your search."
-                : "No videos available yet. Upload your first video!"}
+            <div className="py-16 text-center sm:py-20">
+              <p className="text-sm text-gray-400">
+                {search
+                  ? "No videos match your search."
+                  : "No videos available yet. Upload your first video!"}
+              </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-x-5 gap-y-7 min-[480px]:grid-cols-2 sm:gap-y-9 lg:grid-cols-3 xl:grid-cols-4">
               {displayedVideos.map((video) => (
                 <VideoCard key={video._id} video={video} />
               ))}

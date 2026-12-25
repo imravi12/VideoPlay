@@ -8,6 +8,9 @@ import {
   User,
   LogIn,
   UserPlus,
+  History,
+  ListVideo,
+  X,
 } from "lucide-react";
 
 function Sidebar({ open, onClose }) {
@@ -22,19 +25,36 @@ function Sidebar({ open, onClose }) {
 
   return (
     <>
-      {open && (
-        <button
-          aria-label="Close sidebar"
-          onClick={onClose}
-          className="fixed inset-0 z-30 bg-black/60 md:hidden"
-        />
-      )}
+      {/* Mobile backdrop */}
+      <button
+        type="button"
+        aria-label="Close sidebar"
+        onClick={onClose}
+        className={`fixed inset-0 z-30 bg-black/60 transition-opacity duration-300 md:hidden ${
+          open
+            ? "visible opacity-100"
+            : "invisible opacity-0 pointer-events-none"
+        }`}
+      />
 
+      {/* Sidebar */}
       <aside
-        className={`fixed bottom-0 left-0 top-16 z-40 w-60 overflow-y-auto border-r border-[#272727] bg-[#0f0f0f] p-3 transition-transform md:translate-x-0 ${
+        className={`fixed bottom-0 left-0 top-16 z-40 flex w-64 flex-col overflow-y-auto border-r border-[#272727] bg-[#0f0f0f] p-3 transition-transform duration-300 ease-in-out md:w-60 md:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
+        {/* Mobile close button */}
+        <div className="mb-3 flex justify-end md:hidden">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close sidebar"
+            className="rounded-full p-2 hover:bg-[#272727]"
+          >
+            <X size={20} />
+          </button>
+        </div>
+
         <nav className="space-y-1">
           <NavLink to="/" onClick={onClose} className={navClass}>
             <Home size={21} />
@@ -60,20 +80,22 @@ function Sidebar({ open, onClose }) {
                 </NavLink>
               )}
 
-              <NavLink
-                to="/upload"
-                onClick={onClose}
-                className={navClass}
-              >
+              <NavLink to="/upload" onClick={onClose} className={navClass}>
                 <Upload size={21} />
                 Upload video
               </NavLink>
 
-              <NavLink
-                to="/dashboard"
-                onClick={onClose}
-                className={navClass}
-              >
+              <NavLink to="/history" onClick={onClose} className={navClass}>
+                <History size={21} />
+                Watch history
+              </NavLink>
+
+              <NavLink to="/playlists" onClick={onClose} className={navClass}>
+                <ListVideo size={21} />
+                Playlists
+              </NavLink>
+
+              <NavLink to="/dashboard" onClick={onClose} className={navClass}>
                 <LayoutDashboard size={21} />
                 Dashboard
               </NavLink>
